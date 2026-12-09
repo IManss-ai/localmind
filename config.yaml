@@ -1,0 +1,52 @@
+# LocalMind v0.1 configuration.
+# One file drives the whole prototype: which Ollama hosts to try, which
+# model handles which kind of task, and the prompts each task uses.
+# Change the model names to the models on your machine. No secrets here.
+
+ollama:
+  hosts:
+    - localhost:11434
+    - host.docker.internal:11434
+    - ai_ollama:11434
+  timeout_seconds: 180
+  retries: 2
+  retry_backoff_seconds: 5.0
+
+models:
+  default: huihui:latest
+  registry:
+    summarize:
+      model: huihui:latest
+      temperature: 0.2
+      num_ctx: 8192
+    extract:
+      model: huihui:latest
+      temperature: 0.1
+      num_ctx: 8192
+    draft:
+      model: huihui:latest
+      temperature: 0.7
+      num_ctx: 8192
+    classify:
+      model: qwen2.5-coder:7b
+      temperature: 0.0
+      num_ctx: 4096
+
+queue:
+  dir: runs
+
+prompts:
+  summarize: >-
+    Summarize the document below in plain language. Keep every number, name,
+    and date exactly as written. Do not add facts that are not in the document.
+    Keep the summary under 150 words.
+  extract: >-
+    Extract every action item from the document below. For each one give the
+    task, the owner, and the deadline if one is stated. List each action item
+    on its own line. Do not add items that are not in the document.
+  draft: >-
+    Draft a short reply based on the document below. Keep it factual and
+    plain. Do not invent names, dates, or numbers.
+  classify: >-
+    Classify the document below into exactly one category. Answer with the
+    category name only, nothing else. Categories: summarize, extract, draft.

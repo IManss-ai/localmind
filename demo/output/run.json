@@ -1,0 +1,20 @@
+{
+  "demo": "sample-memo summarize + extract",
+  "date": "2026-12-09T19:14:45Z",
+  "host": "localhost:11434",
+  "data_left_server": "No",
+  "tasks": {
+    "summarize": {
+      "record_id": "lm-11f85c6d",
+      "model": "huihui:latest",
+      "total_duration_ms": 54650,
+      "output_file": "demo/output/summary.md"
+    },
+    "extract": {
+      "record_id": "lm-18f51f19",
+      "model": "huihui:latest",
+      "total_duration_ms": 10811,
+      "output_file": "demo/output/actions.md"
+    }
+  }
+}

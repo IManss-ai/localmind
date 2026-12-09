@@ -1,0 +1,5 @@
+- J. Okafor to check the penalty cap question under Kazakh law and send a note by December 12, 2026.
+- M. Lindqvist to draft the data localization clause by December 15, 2026.
+- A. Whitfield to draft the counter proposal on term and fee by December 16, 2026.
+- Team meeting on December 17, 2026 at 10:00 to agree the final comments.
+- Send comments to NorthStep by December 19, 2026.
