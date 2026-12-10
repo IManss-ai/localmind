@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalMind: try the recorded demo</title>
+<meta name="description" content="LocalMind puts small language models inside a firm, on its own machines, and wires them into routine work. Try a real recorded run.">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; background: #fafafa; line-height: 1.6; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 2.4em; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.35em; margin: 40px 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 1.05em; margin: 0 0 8px; }
+  p { margin: 0 0 14px; }
+  .lede { font-size: 1.25em; color: #333; margin-bottom: 20px; }
+  .badge { display: inline-block; font-size: 0.8em; font-weight: 600; background: #e8f0e8; color: #2c5a2c; border: 1px solid #b9d2b9; border-radius: 999px; padding: 2px 10px; margin-bottom: 12px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 20px 22px; margin: 16px 0; }
+  .memo { background: #f4f4f0; border: 1px solid #ddd; border-radius: 10px; padding: 20px 22px; margin: 16px 0; white-space: pre-wrap; font-size: 0.95em; }
+  .output { background: #f4f4f0; border: 1px solid #ddd; border-radius: 10px; padding: 20px 22px; margin: 16px 0; white-space: pre-wrap; font-size: 0.95em; }
+  .steps { counter-reset: step; padding: 0; list-style: none; }
+  .steps li { counter-increment: step; margin: 0 0 10px; padding-left: 34px; position: relative; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: #1a1a1a; color: #fff; font-size: 0.85em; text-align: center; line-height: 24px; }
+  .tasks { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+  button.task { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 1px solid #1a1a1a; background: #fff; cursor: pointer; }
+  button.task:hover { background: #eee; }
+  button.task.active { background: #1a1a1a; color: #fff; }
+  .router { font-size: 0.95em; }
+  .router .pick { font-size: 1.1em; margin: 6px 0; }
+  .router code, code.inline { background: #eee; padding: 1px 6px; border-radius: 4px; font-size: 0.9em; }
+  .prompt { background: #f4f4f0; border-left: 3px solid #999; padding: 10px 14px; margin: 10px 0; font-size: 0.95em; }
+  .meta { font-size: 0.85em; color: #555; margin: 8px 0 0; }
+  .decide { display: flex; gap: 10px; margin: 14px 0 4px; }
+  button.approve, button.reject { font: inherit; font-weight: 600; padding: 10px 22px; border-radius: 8px; cursor: pointer; border: 1px solid; }
+  button.approve { background: #1e6b34; color: #fff; border-color: #1e6b34; }
+  button.reject { background: #fff; color: #8c1d1d; border-color: #8c1d1d; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .note { font-size: 0.9em; color: #555; }
+  .log { font-size: 0.95em; }
+  .log table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  .log th, .log td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e5e5; font-size: 0.92em; }
+  .verdict-approved { color: #1e6b34; font-weight: 600; }
+  .verdict-rejected { color: #8c1d1d; font-weight: 600; }
+  .hidden { display: none; }
+  pre.code { background: #1a1a1a; color: #e8e8e8; padding: 16px 18px; border-radius: 10px; overflow-x: auto; font-size: 0.88em; }
+  a { color: #1e5fb8; }
+  .foot { margin-top: 48px; border-top: 1px solid #ddd; padding-top: 18px; font-size: 0.95em; }
+  .reset { background: none; border: none; color: #1e5fb8; font: inherit; font-size: 0.9em; cursor: pointer; padding: 0; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>LocalMind</h1>
+<p class="lede">Small language models, inside a firm, on its own machines, doing the routine work. Private work never leaves the building.</p>
+
+<p>Most firms that want AI for routine work end up on a public model. Their data goes to someone else's servers and the bill grows with every token. Running open models on their own machines avoids that, but it means picking a model and finding a GPU for it, then wiring it into the tools they already use. Most firms don't have anyone who can do that. LocalMind does the wiring.</p>
+
+<p>The founder already does this at GSI. His boss has reports that can't go on a public model, so the reports run on a local model on the firm's own machines.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+  <li>A routine task comes in.</li>
+  <li>The router picks a local model for it from config.yaml.</li>
+  <li>The model runs it on the firm's own machine.</li>
+  <li>The output waits. A human approves it, rejects it, or edits it first.</li>
+  <li>That decision gets logged. The log is the training signal. The router learns from it which model handles which task best.</li>
+</ol>
+
+<h2>Try the recorded demo</h2>
+<p><span class="badge">Recorded run, not a live model</span></p>
+<p>The outputs below ran once on a laptop on December 10, 2026, against a local 30B model. Nothing on this page calls a model. You replay the run and make the same call a human made: approve it or reject it.</p>
+
+<h3>1. The memo</h3>
+<p class="note">Fictional. No real firm, no real data.</p>
+<div class="memo">To: Meridian Legal team, Harborline matter
+From: A. Whitfield, senior associate
+Date: December 8, 2026
+Subject: Harborline Logistics vendor contract renewal
+
+Harborline Logistics asked us to review the renewal of their warehouse services agreement with NorthStep Storage. The current agreement expires January 31, 2027. The renewal draft raises the monthly fee from 1,150,000 KZT to 1,380,000 KZT, a 20 percent increase, and adds a new clause on late delivery penalties.
+
+Three things need a decision before we send our comments back.
+
+First, the penalty clause. NorthStep wants the right to charge 0.5 percent of the monthly fee per day of late delivery, capped at 15 percent. Harborline thinks the cap is too high and wants it at 5 percent. We need to confirm whether Kazakh contract law limits penalty caps in this kind of services agreement, and draft the counter language.
+
+Second, the data clause. The renewal draft says NorthStep may process Harborline shipment data on servers outside Kazakhstan. Harborline handles personal data of its drivers and customers. Under the 2026 localization rules, that data has to stay on servers in Kazakhstan. We need to flag this and draft a clause that keeps the data in country.
+
+Third, the term. NorthStep proposes a three year term with no break clause. Harborline wants one year with an option to extend. The fee increase makes the longer term hard to accept.
+
+Action items:
+
+- J. Okafor to check the penalty cap question under Kazakh law and send a note by December 12, 2026.
+- M. Lindqvist to draft the data localization clause by December 15, 2026.
+- A. Whitfield to draft the counter proposal on term and fee by December 16, 2026.
+- Team meeting on December 17, 2026 at 10:00 to agree the final comments.
+- Send comments to NorthStep by December 19, 2026.
+
+Please send me any points I missed by December 11.</div>
+
+<h3>2. Pick a task</h3>
+<div class="tasks">
+  <button class="task" data-kind="summarize">Summarize</button>
+  <button class="task" data-kind="extract">Extract</button>
+  <button class="task" data-kind="draft">Draft</button>
+  <button class="task" data-kind="classify">Classify</button>
+</div>
+
+<div id="routerPanel" class="card router hidden">
+  <h3>Router</h3>
+  <p id="routingLine" class="pick"></p>
+  <p id="routerDetail" class="note"></p>
+  <p style="margin-bottom:4px;">Prompt sent to the model:</p>
+  <div id="routerPrompt" class="prompt"></div>
+</div>
+
+<div id="outputPanel" class="hidden">
+  <h3>Output</h3>
+  <div id="outputBody" class="output"></div>
+  <p id="outputMeta" class="meta"></p>
+  <div class="decide">
+    <button id="approveBtn" class="approve">Approve</button>
+    <button id="rejectBtn" class="reject">Reject</button>
+  </div>
+  <p id="decideNote" class="note">This is your call. In the real product, your decision goes into the signal log and the router learns from it.</p>
+</div>
+
+<div id="noOutputPanel" class="card hidden">
+  <h3>No recorded output</h3>
+  <p id="noOutputText"></p>
+  <p class="note">The demo ran summarize and extract only. Draft and classify go through the same router and queue, with the same approval step. There is just no output from them to show here.</p>
+</div>
+
+<h2>The approval log</h2>
+<p>This is the signal the router learns from. The recorded run is real. Your decisions below it are yours, in this session only.</p>
+<div class="card log">
+  <table>
+    <thead><tr><th>Record</th><th>Task</th><th>Model</th><th>Verdict</th><th>By</th></tr></thead>
+    <tbody id="logBody">
+      <tr><td>lm-11f85c6d</td><td>summarize</td><td>huihui:latest</td><td class="verdict-approved">Approved</td><td>demo, Dec 10</td></tr>
+      <tr><td>lm-18f51f19</td><td>extract</td><td>huihui:latest</td><td class="verdict-approved">Approved</td><td>demo, Dec 10</td></tr>
+    </tbody>
+  </table>
+  <p id="logTally" class="meta">Recorded run: 2 approved, 0 rejected. Your session: 0 approved, 0 rejected.</p>
+  <button id="resetBtn" class="reset">Reset your session decisions</button>
+</div>
+
+<h2>What version 0.1 does not do</h2>
+<p>It records the signal. It does not re-weight the router yet, and it does not fine-tune. No auth, no multi-user, no cloud fallback. One operator, one machine. Those are the next pieces.</p>
+
+<h2>Run it yourself</h2>
+<p>Python 3.10 or newer and PyYAML. Ollama has to run on the same machine with at least one model pulled. No API keys. No paid service.</p>
+<pre class="code">pip install -r requirements.txt
+python3 -m localmind.cli config-check
+python3 -m localmind.cli run --kind summarize --input doc.md
+python3 -m localmind.cli approve lm-abc12345
+python3 -m localmind.cli log</pre>
+<p><a href="https://github.com/IManss-ai/localmind">github.com/IManss-ai/localmind</a></p>
+
+<div class="foot">
+<p>The data never leaves the building.</p>
+</div>
+
+</div>
+
+<script>
+var ROUTER = {
+  summarize: { model: "huihui:latest", temp: "0.2", ctx: 8192,
+    prompt: "Summarize the document below in plain language. Keep every number, name, and date exactly as written. Do not add facts that are not in the document. Keep the summary under 150 words." },
+  extract: { model: "huihui:latest", temp: "0.1", ctx: 8192,
+    prompt: "Extract every action item from the document below. For each one give the task, the owner, and the deadline if one is stated. List each action item on its own line. Do not add items that are not in the document." },
+  draft: { model: "huihui:latest", temp: "0.7", ctx: 8192,
+    prompt: "Draft a short reply based on the document below. Keep it factual and plain. Do not invent names, dates, or numbers." },
+  classify: { model: "qwen2.5-coder:7b", temp: "0.0", ctx: 4096,
+    prompt: "Classify the document below into exactly one category. Answer with the category name only, nothing else. Categories: summarize, extract, draft." }
+};
+
+var OUTPUTS = {
+  summarize: {
+    record: "lm-11f85c6d",
+    text: "Harborline Logistics asked Meridian Legal to review a renewal of their warehouse services agreement with NorthStep Storage. The current agreement expires January 31, 2027. The renewal raises the monthly fee from 1,150,000 KZT to 1,380,000 KZT (a 20% increase) and adds a late delivery penalty clause.\n\nThree issues need decisions before sending comments back:\n\n1. Penalty clause: NorthStep wants 0.5% of monthly fee per day of late delivery, capped at 15%. Harborline prefers a 5% cap. J. Okafor must check Kazakh contract law by December 12, 2026.\n\n2. Data clause: The draft allows NorthStep to process Harborline shipment data on servers outside Kazakhstan. Under 2026 localization rules, personal data must stay in Kazakhstan. M. Lindqvist will draft a data localization clause by December 15, 2026.\n\n3. Term: NorthStep proposes a three-year term with no break clause. Harborline wants one year with an option to extend due to the fee increase. A. Whitfield will draft counter proposal on term and fee by December 16, 2026.\n\nTeam meeting scheduled for December 17, 2026 at 10:00 AM to agree final comments. Comments to NorthStep by December 19, 2026.",
+    meta: "Record lm-11f85c6d. Model huihui:latest. Ran in 54.7 seconds on December 10, 2026, 00:14 Almaty. Host localhost:11434. Data left the server: No."
+  },
+  extract: {
+    record: "lm-18f51f19",
+    text: "- J. Okafor to check the penalty cap question under Kazakh law and send a note by December 12, 2026.\n- M. Lindqvist to draft the data localization clause by December 15, 2026.\n- A. Whitfield to draft the counter proposal on term and fee by December 16, 2026.\n- Team meeting on December 17, 2026 at 10:00 to agree the final comments.\n- Send comments to NorthStep by December 19, 2026.",
+    meta: "Record lm-18f51f19. Model huihui:latest. Ran in 10.8 seconds on December 10, 2026, 00:14 Almaty. Host localhost:11434. Data left the server: No."
+  }
+};
+
+var currentKind = null;
+var decided = {};
+var sessionApproved = 0;
+var sessionRejected = 0;
+
+function el(id) { return document.getElementById(id); }
+
+function updateTally() {
+  el("logTally").textContent = "Recorded run: 2 approved, 0 rejected. Your session: " + sessionApproved + " approved, " + sessionRejected + " rejected.";
+}
+
+function setButtons() {
+  var out = OUTPUTS[currentKind];
+  var already = out ? decided[out.record] : true;
+  el("approveBtn").disabled = !out || !!already;
+  el("rejectBtn").disabled = !out || !!already;
+  el("decideNote").textContent = !out
+    ? "Nothing to decide on here. There is no output for this task."
+    : already
+    ? "You already decided on " + out.record + ". Pick another task or reset your session."
+    : "This is your call. In the real product, your decision goes into the signal log and the router learns from it.";
+}
+
+document.querySelectorAll("button.task").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("button.task").forEach(function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+    currentKind = btn.getAttribute("data-kind");
+    var r = ROUTER[currentKind];
+    var routerPanel = el("routerPanel");
+    var outputPanel = el("outputPanel");
+    var noOutputPanel = el("noOutputPanel");
+    routerPanel.classList.remove("hidden");
+    outputPanel.classList.add("hidden");
+    noOutputPanel.classList.add("hidden");
+    el("routingLine").textContent = "Routing " + currentKind + "...";
+    el("routerDetail").textContent = "";
+    el("routerPrompt").textContent = "";
+    setTimeout(function () {
+      el("routingLine").innerHTML = "Router picked <code class=\"inline\">" + r.model + "</code> for " + currentKind + ".";
+      el("routerDetail").textContent = "Temperature " + r.temp + ". Context " + r.ctx + " tokens. Default model is huihui:latest, and an unknown task falls back to it.";
+      el("routerPrompt").textContent = r.prompt;
+      if (OUTPUTS[currentKind]) {
+        var out = OUTPUTS[currentKind];
+        el("outputBody").textContent = out.text;
+        el("outputMeta").textContent = out.meta;
+        outputPanel.classList.remove("hidden");
+      } else {
+        el("noOutputText").textContent = "The router picked " + r.model + " for " + currentKind + ", and the prompt above is what would have been sent. The output itself was never recorded, so there is nothing to show.";
+        noOutputPanel.classList.remove("hidden");
+      }
+      setButtons();
+    }, 500);
+  });
+});
+
+function decide(verdict) {
+  var out = OUTPUTS[currentKind];
+  if (!out || decided[out.record]) return;
+  decided[out.record] = verdict;
+  var row = document.createElement("tr");
+  var verdictCell = verdict === "Approved" ? "verdict-approved" : "verdict-rejected";
+  row.innerHTML = "<td>" + out.record + "</td><td>" + currentKind + "</td><td>" + ROUTER[currentKind].model + "</td><td class=\"" + verdictCell + "\">" + verdict + "</td><td>you, just now</td>";
+  el("logBody").appendChild(row);
+  if (verdict === "Approved") { sessionApproved += 1; } else { sessionRejected += 1; }
+  updateTally();
+  setButtons();
+}
+
+el("approveBtn").addEventListener("click", function () { decide("Approved"); });
+el("rejectBtn").addEventListener("click", function () { decide("Rejected"); });
+el("resetBtn").addEventListener("click", function () {
+  decided = {};
+  sessionApproved = 0;
+  sessionRejected = 0;
+  var rows = el("logBody").querySelectorAll("tr");
+  for (var i = rows.length - 1; i >= 2; i--) { rows[i].remove(); }
+  updateTally();
+  setButtons();
+});
+</script>
+</body>
+</html>
