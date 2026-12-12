@@ -1,5 +1,7 @@
 """Tests for localmind.queue, using a temp dir for every test."""
 
+import csv
+import io
 import json
 import os
 import tempfile
@@ -160,6 +162,143 @@ class TestSignalSummary(QueueTestCase):
         self.assertEqual(len(entries), 2)
         self.assertEqual({e["verdict"] for e in entries},
                          {"approved", "rejected"})
+
+
+class TestEditThenApprove(QueueTestCase):
+    def test_edit_then_approve_logs_edited_with_original(self):
+        record = self.submit(output="rough draft")
+        self.queue.edit(record["id"], "fixed draft")
+        decided = self.queue.approve(record["id"], by="mansur")
+        self.assertEqual(decided["verdict"], "approved")
+        self.assertTrue(decided["edited"])
+        self.assertEqual(decided["edit_count"], 1)
+        self.assertEqual(decided["output"], "fixed draft")
+        self.assertEqual(decided["original_output"], "rough draft")
+        self.assertEqual(self.queue.list_pending(), [])
+        approved = self.read_log("approved.jsonl")
+        self.assertEqual(len(approved), 1)
+        self.assertTrue(approved[0]["edited"])
+        self.assertEqual(approved[0]["original_output"], "rough draft")
+
+    def test_second_edit_keeps_first_original_and_counts(self):
+        record = self.submit(output="model text")
+        self.queue.edit(record["id"], "first fix")
+        edited = self.queue.edit(record["id"], "second fix")
+        self.assertEqual(edited["original_output"], "model text")
+        self.assertEqual(edited["output"], "second fix")
+        self.assertEqual(edited["edit_count"], 2)
+        self.assertEqual(edited["status"], "edited")
+        self.assertEqual(len(self.queue.list_pending()), 1)
+
+    def test_empty_edit_is_rejected_and_record_unchanged(self):
+        record = self.submit(output="keep me")
+        for bad in ("", "   ", None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.queue.edit(record["id"], bad)
+        pending = self.queue.get(record["id"])
+        self.assertEqual(pending["output"], "keep me")
+        self.assertFalse(pending["edited"])
+        self.assertEqual(pending["edit_count"], 0)
+
+    def test_clean_approve_logs_edited_false(self):
+        record = self.submit()
+        decided = self.queue.approve(record["id"])
+        self.assertFalse(decided["edited"])
+        self.assertEqual(decided["edit_count"], 0)
+        self.assertEqual(decided["original_output"], "draft output")
+        self.assertEqual(decided["lane"], "local")
+
+    def test_old_pending_record_without_edit_fields_approves(self):
+        record = self.submit(output="legacy output")
+        path = os.path.join(self.tmp.name, "runs", "pending",
+                            "%s.json" % record["id"])
+        with open(path, encoding="utf-8") as handle:
+            legacy = json.load(handle)
+        for key in ("edited", "edit_count", "original_output", "lane"):
+            legacy.pop(key, None)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(legacy, handle)
+        decided = self.queue.approve(record["id"])
+        self.assertFalse(decided["edited"])
+        self.assertEqual(decided["original_output"], "legacy output")
+        self.assertEqual(decided["lane"], "local")
+
+    def test_cloud_lane_record_marks_data_left(self):
+        record = self.queue.submit(
+            kind="summarize", model="cloud-model", input_text="x",
+            prompt="p", output="y", lane="cloud")
+        self.assertEqual(record["lane"], "cloud")
+        self.assertEqual(record["data_left_server"], "Yes")
+        with self.assertRaises(ValueError):
+            self.queue.submit(kind="summarize", model="m", input_text="x",
+                              prompt="p", output="y", lane="orbit")
+
+
+class TestExportAndModelKindSummary(QueueTestCase):
+    def seed(self):
+        clean = self.submit(kind="summarize", model="huihui:latest")
+        edited = self.submit(kind="summarize", model="huihui:latest",
+                             output="rough")
+        rejected = self.submit(kind="summarize",
+                               model="qwen2.5-coder:7b")
+        self.queue.approve(clean["id"])
+        self.queue.edit(edited["id"], "fixed")
+        self.queue.approve(edited["id"])
+        self.queue.reject(rejected["id"], "wrong numbers")
+
+    def test_summary_by_model_kind_splits_edited(self):
+        self.seed()
+        summary = self.queue.signal_summary()
+        self.assertEqual(summary["total_decided"], 3)
+        self.assertEqual(summary["edited_approved"], 1)
+        self.assertEqual(summary["by_model_kind"]["summarize"]
+                         ["huihui:latest"], {
+                             "clean_approved": 1,
+                             "edited_approved": 1,
+                             "approved": 2,
+                             "rejected": 0,
+                             "total": 2,
+                             "approval_rate": 1.0})
+        self.assertEqual(summary["by_model_kind"]["summarize"]
+                         ["qwen2.5-coder:7b"]["approval_rate"], 0.0)
+        # Version 0.1 shapes stay intact.
+        self.assertEqual(summary["by_model"]["huihui:latest"], {
+            "approved": 2, "rejected": 0, "total": 2,
+            "approval_rate": 1.0})
+
+    def test_export_json_keeps_full_records(self):
+        self.seed()
+        entries = json.loads(self.queue.export_log("json"))
+        self.assertEqual(len(entries), 3)
+        edited = [e for e in entries if e.get("edited")]
+        self.assertEqual(len(edited), 1)
+        self.assertEqual(edited[0]["output"], "fixed")
+        self.assertEqual(edited[0]["original_output"], "rough")
+        self.assertIn("input", entries[0])
+
+    def test_export_csv_one_row_per_decision(self):
+        self.seed()
+        rows = list(csv.DictReader(io.StringIO(
+            self.queue.export_log("csv"))))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(set(rows[0].keys()), {
+            "id", "kind", "model", "lane", "verdict", "edited",
+            "edit_count", "decided_by", "created_at", "decided_at",
+            "reason", "data_left_server"})
+        edited = [r for r in rows if r["edited"] == "True"]
+        self.assertEqual(len(edited), 1)
+        self.assertEqual(edited[0]["edit_count"], "1")
+        rejected = [r for r in rows if r["verdict"] == "rejected"]
+        self.assertEqual(rejected[0]["reason"], "wrong numbers")
+        self.assertNotIn("input", rows[0])
+
+    def test_export_empty_log_and_bad_format(self):
+        self.assertEqual(json.loads(self.queue.export_log("json")), [])
+        rows = list(csv.DictReader(io.StringIO(
+            self.queue.export_log("csv"))))
+        self.assertEqual(rows, [])
+        with self.assertRaises(ValueError):
+            self.queue.export_log("yaml")
 
 
 if __name__ == "__main__":

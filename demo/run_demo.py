@@ -2,7 +2,8 @@
 """Demo: one real routine task end to end against the local model.
 
 Reads demo/sample-memo.md (a fictional law firm memo), runs two tasks
-against the local Ollama model, queues both outputs for approval, and
+against the local Ollama model on the local lane only, queues both
+outputs for approval, and
 saves the real outputs to demo/output/.
 
     python3 demo/run_demo.py [--approve]
@@ -56,7 +57,8 @@ def main():
     }
 
     try:
-        record, result, _ = _run_task(config, client, queue, "summarize", memo)
+        record, result, _ = _run_task(config, client, queue, "summarize", memo,
+                                      lane="local")
     except OllamaError as err:
         print("demo failed on summarize: %s" % err)
         return 2
@@ -72,7 +74,8 @@ def main():
           % (record["id"], result["model"], result["host"]))
 
     try:
-        record2, result2, _ = _run_task(config, client, queue, "extract", memo)
+        record2, result2, _ = _run_task(config, client, queue, "extract", memo,
+                                        lane="local")
     except OllamaError as err:
         print("demo failed on extract: %s" % err)
         return 2

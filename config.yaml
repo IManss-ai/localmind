@@ -1,7 +1,9 @@
-# LocalMind v0.1 configuration.
+# LocalMind v0.2 configuration.
 # One file drives the whole prototype: which Ollama hosts to try, which
-# model handles which kind of task, and the prompts each task uses.
+# candidate models handle each kind of task, how human verdicts re-weight
+# the router, whether the cloud lane may run, and the prompts.
 # Change the model names to the models on your machine. No secrets here.
+# The cloud key belongs in an environment variable. Name it below.
 
 ollama:
   hosts:
@@ -15,22 +17,60 @@ ollama:
 models:
   default: huihui:latest
   registry:
+    # The first candidate is the config choice. History can move a later
+    # candidate ahead for that kind. A cold start keeps config order.
     summarize:
       model: huihui:latest
       temperature: 0.2
       num_ctx: 8192
+      candidates:
+        - huihui:latest
+        - qwen2.5-coder:7b
     extract:
       model: huihui:latest
       temperature: 0.1
       num_ctx: 8192
+      candidates:
+        - huihui:latest
+        - qwen2.5-coder:7b
     draft:
       model: huihui:latest
       temperature: 0.7
       num_ctx: 8192
+      candidates:
+        - huihui:latest
+        - qwen2.5-coder:7b
     classify:
       model: qwen2.5-coder:7b
       temperature: 0.0
       num_ctx: 4096
+      candidates:
+        - qwen2.5-coder:7b
+        - huihui:latest
+
+# Router learning score per model per kind:
+# points = clean approvals times 1.0, plus edited approvals times 0.5,
+# plus rejections times -1.0. Score = points divided by decided records
+# plus prior_weight. Ties keep config order.
+router:
+  prior_weight: 2.0
+  clean_approve_points: 1.0
+  edited_approve_points: 0.5
+  reject_points: -1.0
+
+# Cloud fallback lane. Off by default. It runs only when enabled is true
+# and a local run fails, or when a run asks for the cloud lane directly.
+# Input sent here leaves this machine. The record marks that plainly.
+# This example names an OpenRouter endpoint and a Nemotron model. It stays
+# an example until a human flips enabled and sets the key variable.
+cloud:
+  enabled: false
+  base_url: https://openrouter.ai/api/v1
+  model: nvidia/nemotron-3-ultra-550b-a55b:free
+  api_key_env: OPENROUTER_API_KEY
+  timeout_seconds: 60
+  retries: 1
+  retry_backoff_seconds: 2.0
 
 queue:
   dir: runs

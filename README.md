@@ -1,8 +1,8 @@
 # LocalMind
 
 LocalMind puts small language models inside a firm, on its own machines,
-and wires them into its routine work. Private work never leaves the
-building.
+and wires them into its routine work. Private work stays in the building
+on the local lane.
 
 Most firms that want AI for routine work end up on a public model. Their
 data goes to someone else's servers and the bill grows with every token.
@@ -15,22 +15,70 @@ The founder already does this at GSI. His boss has reports that can't go
 on a public model, so the reports run on a local model on the firm's own
 machines.
 
-Version 0.1 is the first working piece. It routes a routine task to the
-right local model and runs it, then holds the output for a human to
-approve. The router learns from the log of those approvals which model
-handles which task best.
+Version 0.2 routes a routine task to a candidate local model and runs it,
+then holds the output for a human to approve. Human verdicts re-weight
+the router. A model that keeps getting approved for a task kind moves
+ahead of a model that keeps getting rejected for that same kind. A cloud
+fallback lane exists in the code and stays off until the config turns it
+on in plain words.
 
 ## What it does
 
-Routing is a lookup in config.yaml. A task kind maps to a model, and an
-unknown kind falls back to the default and says so instead of guessing.
-The runner calls the Ollama API on the local machine with timeouts and
-retries, and if Ollama is down the run fails with a plain message and
-nothing is queued. Every output waits as pending until a human approves it
-from the command line. The same command lets you reject it or edit it
-first. Approved and rejected outputs are logged with the verdict, and
-`localmind log` shows approval rates per model and per kind. That's the
-data the router learns from.
+Read config.yaml to see the whole setup. Each task kind lists candidate
+models in order. The first candidate is the config choice. An unknown
+kind falls back to the default model and says so instead of guessing.
+
+Run a task and the runner calls the Ollama API on the local machine with
+timeouts and retries. Watch the output land in the queue as pending.
+Approve it clean, edit it and then approve it, or reject it with a
+reason. Every verdict writes to the signal log with the model, the kind,
+the lane, and the edit count. An edited record keeps the original model
+output next to the final text.
+
+Check the signal with the stats command. It prints decided count, clean
+approvals, edited approvals, rejections, approval rate, and router score
+for each model inside each kind. Export the decided records as JSON with
+full text or as CSV with one summary row per decision.
+
+## How the router learns
+
+Score each model inside each kind from decided records only.
+
+Count a clean approval as 1.0 points. Count an approval after an edit as
+0.5 points. Count a rejection as minus 1.0 points. Divide total points by
+decided records plus a prior weight of 2.0. Pick the highest score. Keep
+config order on an exact tie.
+
+Run the numbers on two cases. One clean approval scores 1 divided by 3,
+which is 0.333. Five clean approvals and one rejection score 4 divided
+by 8, which is 0.5. The proven model wins even though the other model has
+a perfect rate from one record. A model with no history scores 0. A cold
+start routes exactly as the config says.
+
+Change the weights in config.yaml under the router section. The shipped
+values match the numbers above. The router only picks among candidates
+the config already lists. It does not train model weights.
+
+## Cloud fallback lane
+
+Leave the lane off and nothing leaves the machine. The shipped config
+sets enabled to false under the cloud section. A failed local run then
+fails with a plain message and queues nothing.
+
+Turn the lane on only by editing the config. Set enabled to true. Set a
+base URL for an OpenAI compatible endpoint. Set a model name. Name the
+environment variable that holds the key with api_key_env. The code reads
+the key from that variable at call time. The config rejects a literal
+key. The shipped example names an OpenRouter endpoint and the
+nvidia/nemotron-3-ultra-550b-a55b:free model, with the key variable named
+OPENROUTER_API_KEY. That example sends nothing while enabled stays false.
+
+Enable the lane and a failed local run falls back to the cloud endpoint.
+The command prints a warning. The queue record marks the lane as cloud
+and marks data_left_server as Yes. Pass the local lane flag on a run to
+forbid fallback for that one run. Pass the cloud lane flag to run on the
+cloud endpoint directly. That flag still fails when the config keeps the
+lane disabled.
 
 ## Quickstart
 
@@ -42,8 +90,9 @@ pip install -r requirements.txt
 python3 -m localmind.cli config-check
 ```
 
-config-check lists the registry and finds the Ollama host, then tells you
-which models are on the machine.
+config-check lists the registry, the candidate order, the router weights,
+and the cloud lane state. It finds the Ollama host and tells you which
+models are on the machine. It never prints a key value.
 
 Run a task:
 
@@ -51,27 +100,46 @@ Run a task:
 python3 -m localmind.cli run --kind summarize --input doc.md
 ```
 
-The output is saved as pending. Approve it:
+Approve the pending output:
 
 ```bash
 python3 -m localmind.cli approve lm-abc12345
 ```
 
-See the queue and the signal:
+Edit the output and approve it in one command:
+
+```bash
+python3 -m localmind.cli edit lm-abc12345 --file fixed.txt --approve
+```
+
+See the queue, the stats, and the export:
 
 ```bash
 python3 -m localmind.cli list
-python3 -m localmind.cli log
+python3 -m localmind.cli stats
+python3 -m localmind.cli export --format csv --output signal.csv
+python3 -m localmind.cli export --format json --output signal.json
 ```
 
-Use `--kind auto` to classify the input first and then route it to the kind
-the classifier picks.
+Use the auto kind to classify the input first and then route it to the
+kind the classifier picks:
+
+```bash
+python3 -m localmind.cli run --kind auto --input doc.md
+```
+
+Keep one run on the local lane even when the config enables cloud
+fallback:
+
+```bash
+python3 -m localmind.cli run --kind summarize --input doc.md --lane local
+```
 
 ## Demo
 
-demo/sample-memo.md is a fictional law firm memo, and the demo runs two
-tasks on it against the real local model: summarize, and extract the action
-items.
+demo/sample-memo.md is a fictional law firm memo. The demo runs two tasks
+on it against the real local model on the local lane only: summarize, and
+extract the action items.
 
 ```bash
 python3 demo/run_demo.py --approve
@@ -84,26 +152,34 @@ log shows 2 approved and 0 rejected. The summary kept the memo's numbers
 and dates intact. The extract pulled all five action items with the right
 owners and deadlines. The full outputs are in demo/output/.
 
-## How the learning loop works
+## Tests
 
-Each task runs as a round of feedback. The model drafts something and a
-human decides what happens to it. That decision is what the system learns
-from. Version 0.1 records the signal in runs/approved.jsonl and
-runs/rejected.jsonl, and the `log` command turns it into approval rates
-per model and per kind. A later version uses those rates to re-weight the
-router and fine-tunes the local model on approved outputs, on the firm's
-own machines.
+Run the full suite from the project root:
 
-## What version 0.1 does not do
+```bash
+python3 -m unittest discover -s tests
+```
 
-Version 0.1 records the signal but does not learn in real time, so
-re-weighting the router comes next. It has no cloud fallback yet and no
-authentication, so one operator runs it on one machine.
+The suite holds 97 tests. Fake Ollama and fake cloud servers run on
+localhost inside the tests. No test calls a real model. No test uses a
+real key. Tests cover router scoring, candidate parsing, cloud fallback
+guards, edit then approve, stats output, and log export.
+
+## What version 0.2 does not do
+
+Version 0.2 does not fine-tune any model. It has no authentication and no
+multi-user support, so one operator runs it on one machine. The queue is
+files on disk. The router score is the simple formula above, with no
+recency weighting and no exploration step. The cloud lane has no spend
+cap and no per-kind allow list. Enable it only for work that may leave
+the machine.
 
 ## Stack
 
-Python 3.10+, PyYAML, Ollama. There are no API keys to set up and no paid
-service to buy.
+Python 3.10 or newer, PyYAML, and Ollama for the local lane. The cloud
+lane uses the Python standard library and an OpenAI compatible endpoint.
+It needs a key in an environment variable only after a human enables it
+in the config.
 
 ## The audit agent
 

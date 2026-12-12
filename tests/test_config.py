@@ -218,5 +218,107 @@ class TestResolveQueueDir(unittest.TestCase):
                              os.path.join(tmp, "runs"))
 
 
+class TestCandidatesRouterCloud(unittest.TestCase):
+    def load(self, text):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return load_config(write_config(tmp.name, text))
+
+    def test_shipped_config_candidates_router_and_cloud_off(self):
+        config = load_config(SHIPPED_CONFIG)
+        summarize = [c.model for c in
+                     config.registry["summarize"].all_candidates()]
+        self.assertEqual(summarize, ["huihui:latest", "qwen2.5-coder:7b"])
+        classify = [c.model for c in
+                    config.registry["classify"].all_candidates()]
+        self.assertEqual(classify, ["qwen2.5-coder:7b", "huihui:latest"])
+        self.assertEqual(config.router.prior_weight, 2.0)
+        self.assertEqual(config.router.clean_approve_points, 1.0)
+        self.assertEqual(config.router.edited_approve_points, 0.5)
+        self.assertEqual(config.router.reject_points, -1.0)
+        self.assertFalse(config.cloud.enabled)
+        self.assertEqual(config.cloud.api_key_env, "OPENROUTER_API_KEY")
+
+    def test_missing_router_and_cloud_sections_default_off(self):
+        config = self.load(GOOD_CONFIG)
+        self.assertFalse(config.cloud.enabled)
+        self.assertEqual(config.router.prior_weight, 2.0)
+        candidates = config.registry["summarize"].all_candidates()
+        self.assertEqual([c.model for c in candidates], ["sum:latest"])
+
+    def test_candidate_string_inherits_and_mapping_overrides(self):
+        text = GOOD_CONFIG.replace(
+            "      num_ctx: 8192\n    classify:",
+            "      num_ctx: 8192\n"
+            "      candidates:\n"
+            "        - alt:latest\n"
+            "        - model: tuned:latest\n"
+            "          temperature: 0.9\n"
+            "          num_ctx: 2048\n"
+            "        - alt:latest\n"
+            "    classify:")
+        config = self.load(text)
+        candidates = config.registry["summarize"].all_candidates()
+        self.assertEqual([c.model for c in candidates],
+                         ["sum:latest", "alt:latest", "tuned:latest"])
+        self.assertEqual(candidates[1].temperature, 0.2)
+        self.assertEqual(candidates[1].num_ctx, 8192)
+        self.assertEqual(candidates[2].temperature, 0.9)
+        self.assertEqual(candidates[2].num_ctx, 2048)
+
+    def test_candidate_primary_stays_first_when_listed_later(self):
+        text = GOOD_CONFIG.replace(
+            "      num_ctx: 8192\n    classify:",
+            "      num_ctx: 8192\n"
+            "      candidates: [alt:latest, sum:latest]\n"
+            "    classify:")
+        config = self.load(text)
+        candidates = config.registry["summarize"].all_candidates()
+        self.assertEqual([c.model for c in candidates],
+                         ["sum:latest", "alt:latest"])
+
+    def test_bad_candidates_raise(self):
+        for bad in ("candidates: []", "candidates: [{}]",
+                    "candidates: notalist"):
+            text = GOOD_CONFIG.replace(
+                "      num_ctx: 8192\n    classify:",
+                "      num_ctx: 8192\n      %s\n    classify:" % bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.load(text)
+
+    def test_cloud_enabled_needs_endpoint_model_and_key_env(self):
+        base = GOOD_CONFIG + "cloud:\n  enabled: true\n"
+        with self.assertRaises(ValueError):
+            self.load(base)
+        full = base + ("  base_url: https://example.test/v1\n"
+                       "  model: some-model\n"
+                       "  api_key_env: SOME_API_KEY\n")
+        config = self.load(full)
+        self.assertTrue(config.cloud.enabled)
+        self.assertEqual(config.cloud.model, "some-model")
+
+    def test_literal_api_key_in_config_is_rejected(self):
+        text = GOOD_CONFIG + ("cloud:\n  enabled: false\n"
+                              "  api_key: literal-value-here\n")
+        with self.assertRaises(ValueError) as ctx:
+            self.load(text)
+        self.assertIn("api_key_env", str(ctx.exception))
+
+    def test_cloud_key_env_must_be_a_variable_name(self):
+        text = GOOD_CONFIG + ("cloud:\n  enabled: true\n"
+                              "  base_url: https://example.test/v1\n"
+                              "  model: some-model\n"
+                              "  api_key_env: not a name\n")
+        with self.assertRaises(ValueError):
+            self.load(text)
+
+    def test_bad_router_weights_raise(self):
+        for bad in ("router:\n  prior_weight: 0\n",
+                    "router:\n  edited_approve_points: 2.0\n",
+                    "router:\n  reject_points: 0.5\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.load(GOOD_CONFIG + bad)
+
+
 if __name__ == "__main__":
     unittest.main()
